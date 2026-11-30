@@ -2,7 +2,7 @@
 
 | | |
 |-|-|
-| **Time** | 45-60 min |
+| **Time** | 60-75 min |
 | **Cost** | free |
 | **You need** | Your Ubuntu environment (WSL with systemd, or an OrbStack machine) with sudo |
 
@@ -22,7 +22,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif" width="300" alt="A clock ticking while a scheduled job stays silent"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=812ada35" width="300" alt="A clock ticking while a scheduled job stays silent"></p>
 
 **Briefing - Monday, five bosses, one server**
 
@@ -42,32 +42,73 @@ All five jobs are "installed" on the Clippy server. None has produced a single f
 > - Understand how cron's environment differs from your own shell
 > - Fix all five in one crontab file and make them **report their own failures**
 
-**Time:** 45-60 min | **Cost:** free | **You need:** your Ubuntu environment with `sudo` and systemd. `sudo ./teardown.sh` removes the lab.
+**Time:** 60-75 min | **Cost:** free | **You need:** your Ubuntu environment with `sudo` and systemd. `sudo ./teardown.sh` removes the lab.
+
+> [!NOTE]
+> **New to cron?** Read "Before you start", then follow the parts in order. Every job in Part 2 comes with the exact command to reproduce it and the error you should see. Hints for the fixes are hidden behind "Show a hint".
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
+
+## Before you start: how to read a cron line
+
+**cron** is the program that runs commands on a schedule. A line in a file in `/etc/cron.d/` looks like this:
+
+```text
+*/5  2  *  *  1-5  clippy  /opt/clippy-jobs/report.sh >> /var/log/clippy-lab/report.log 2>&1
+ |   |  |  |   |     |      |
+ |   |  |  |   |     |      the command (everything until the end of the line)
+ |   |  |  |   |     the user it runs as (only in /etc/cron.d files, not in a personal "crontab -e")
+ |   |  |  |   day of week (0-7, 0 and 7 are Sunday; 1-5 is Monday to Friday)
+ |   |  |  month (1-12)
+ |   |  day of month (1-31)
+ |   hour (0-23)
+ minute (0-59)
+```
+
+`*` means "every", `*/5` means "every 5th". So `* * * * *` is "every minute": in this lab every job runs every minute, so you see results fast.
+
+**The trap:** cron runs your command with almost nothing set up. No `PATH` like yours (so it finds fewer programs), none of your variables, it starts in the user's **home** folder (not where you are), and the character `%` means "new line" for cron. A command that works in your terminal can fail silently in cron. That is this lab.
+
+**Redirection** (you will need it in Part 3): `>> FILE` appends the normal output to FILE, `2>&1` sends the error output to the same place. Together they make a silent job loud.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
 ## Part 0 - Set the scene
 
-Fork this repository, clone your fork, and run:
+Fork this repository, clone your fork, go into its folder and run:
 
 ```bash
+cd devops-lab-cron-silent-jobs
 sudo ./setup.sh
 ```
 
-It installs cron and five jobs in `/etc/cron.d/clippy-lab`. A copy is in `clippy-lab.cron` in this repo: **edit that file**, then install it with `sudo cp clippy-lab.cron /etc/cron.d/clippy-lab`. When a job succeeds it writes a line to `/var/log/clippy-lab/<name>.ok`.
+It installs cron and five jobs in `/etc/cron.d/clippy-lab`. A copy is in `clippy-lab.cron` in this repo: **you edit that copy**, then install it with `sudo cp clippy-lab.cron /etc/cron.d/clippy-lab`. When a job succeeds it writes a line to `/var/log/clippy-lab/<name>.ok`.
 
-Wait one minute, then look in `/var/log/clippy-lab/`.
+Wait one minute (cron starts jobs at second 0 of every minute), then look in `/var/log/clippy-lab/`.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
 ## Part 1 - Recon
 
-<p align="center"><img src="assets/gifs/recon.gif" width="640" alt="Terminal recording: the cron file with its five jobs, and the cron log that shows jobs starting but not whether they worked"></p>
+<p align="center"><img src="assets/gifs/recon.gif?v=388c835f" width="640" alt="Terminal recording: the cron file with its five jobs, and the cron log that shows jobs starting but not whether they worked"></p>
 
-1. `ls -l /var/log/clippy-lab/`. What is there? Is that what you expected after a minute of five jobs?
-2. `cat clippy-lab.cron`. Read each line. The six columns are minute, hour, day of month, month, day of week, **user**, then the command. (Files in `/etc/cron.d` have a user column, a personal `crontab -e` does not.)
-3. Is cron itself running? `systemctl status cron`.
-4. What does cron say about the jobs? `sudo journalctl -u cron --since "5 minutes ago"`. Does the log tell you whether any job **succeeded**?
+1. What did a minute of five jobs produce?
+
+```bash
+ls -l /var/log/clippy-lab/
+```
+
+Nothing at all: not one `.ok` file. Is that what you expected?
+
+2. Read the jobs: `cat clippy-lab.cron`. Use the diagram above: when does each run, as which user, with which command?
+3. Is cron itself running? `systemctl status cron` should say `active (running)`.
+4. What does cron say about the jobs?
+
+```bash
+sudo journalctl -u cron --since "5 minutes ago"
+```
+
+You see lines like `(clippy) CMD (/opt/clippy-jobs/report.sh)`: cron **started** each job. Does the log tell you whether any job **succeeded**?
 
 > [!NOTE]
 > **Predict** The log shows the jobs were *started*. Does that mean they worked? Write down what you think the log can and cannot tell you.
@@ -76,24 +117,61 @@ Wait one minute, then look in `/var/log/clippy-lab/`.
 
 ## Part 2 - Investigate: five jobs, five reasons
 
-For each job, **reproduce the failure by hand as the same user in cron's environment**. Cron runs your command with almost nothing set. This is how to imitate it:
+For each job, **reproduce the failure by hand as the same user, with cron's empty environment**. This long command does it: `sudo -u clippy` runs as the user `clippy`, `env -i` empties the environment, and the rest sets the few things cron sets:
 
 ```bash
-sudo -u clippy env -i HOME=/opt/clippy-jobs SHELL=/bin/sh PATH=/usr/bin:/bin /bin/sh -c '<the command here>'
+sudo -u clippy env -i HOME=/opt/clippy-jobs SHELL=/bin/sh PATH=/usr/bin:/bin /bin/sh -c 'THE COMMAND'
 ```
 
-Run each command that way and read the error. Fill in a table: job, error message, root cause, fix.
+Before each run below, `cd /opt/clippy-jobs` so you start in the same folder as cron (the user's home). Fill in a table as you go: job, error message, root cause, fix.
 
-| Job | Hints |
-|-----|-------|
-| 1 `report.sh` | Read the error carefully. What does `ls -l` say about the file? |
-| 2 `backup-db` | Is the command found? What is cron's `PATH`? Where is the program (`ls /opt/clippy-jobs/bin`)? |
-| 3 the `echo "stamp ..."` job | Which character in the command does cron treat specially? Look in `man 5 crontab` for the word "percent". |
-| 4 `greet.sh` | It needs a variable. Where do variables come from in your shell, and where in cron? |
-| 5 `import.sh` | It reads `data.csv` without a path. In which directory does cron start jobs? |
+**Job 1, `report.sh`.**
+
+```bash
+cd /opt/clippy-jobs
+sudo -u clippy env -i HOME=/opt/clippy-jobs SHELL=/bin/sh PATH=/usr/bin:/bin /bin/sh -c '/opt/clippy-jobs/report.sh'
+```
+
+```text
+/bin/sh: 1: /opt/clippy-jobs/report.sh: Permission denied
+```
+
+What does `ls -l /opt/clippy-jobs/report.sh` say about the file? (Look for the `x` letters.)
+
+**Job 2, `backup-db`.** Same command with `'backup-db'`:
+
+```text
+/bin/sh: 1: backup-db: not found
+```
+
+The shell looks for programs only in the folders listed in `PATH` (here `/usr/bin` and `/bin`). Where is the program? `ls /opt/clippy-jobs/bin`.
+
+**Job 3, the `echo "stamp ..."` job.** Try it by hand, exactly as written in the file:
+
+```bash
+sudo -u clippy env -i HOME=/opt/clippy-jobs SHELL=/bin/sh PATH=/usr/bin:/bin /bin/sh -c 'echo "stamp $(date +%T) on $(date +%F)"'
+```
+
+It works! (`stamp 08:31:57 on 2026-11-30`.) And yet cron never wrote `stamp.ok`. The difference is not the environment: it is how **cron reads the line**. Look in `man 5 crontab` for the word "percent" (type `/percent` and `Enter` in the man page).
+
+**Job 4, `greet.sh`.** With `'/opt/clippy-jobs/greet.sh'`:
+
+```text
+/opt/clippy-jobs/greet.sh: line 3: CLIPPY_ENV: unbound variable
+```
+
+It needs a variable. Where do variables come from in your shell (`echo $HOME`, `env`), and where in cron?
+
+**Job 5, `import.sh`.** With `'/opt/clippy-jobs/import.sh'`, from `/opt/clippy-jobs`:
+
+```text
+wc: data.csv: No such file or directory
+```
+
+It reads `data.csv` without a folder in front, so it looks in the folder it **starts** in. Where is the file really? `find /opt/clippy-jobs -name data.csv`.
 
 > [!WARNING]
-> **Break it** Before you fix anything, run job 3 by hand in your own shell: it works. Run it through `env -i ... /bin/sh -c` exactly as written in the file: what happens? Explain why "it works on my machine" is the standard sentence about cron.
+> **Break it** Job 3 worked by hand and failed in cron; jobs 1, 2, 4 and 5 may well work when *you* run them in your normal shell (try one without `env -i`). Explain why "it works on my machine" is the standard sentence about cron.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
@@ -101,18 +179,31 @@ Run each command that way and read the error. Fill in a table: job, error messag
 
 Edit `clippy-lab.cron` so all five jobs work. You may use:
 
-- A `PATH=` line and other variable lines at the top of the file
+- A `PATH=` line and other variable lines at the top of the file (they apply to every job below them)
 - `chmod`, or running the script through `bash`
-- Escaping with a backslash, or moving the logic into a script
-- `cd /somewhere &&` in front of a command
+- Escaping `%` with a backslash: `\%`
+- `cd /somewhere &&` in front of a command (`&&` means "and then, if it worked")
 - `>> /var/log/clippy-lab/<name>.log 2>&1` so output and errors end up somewhere you can read
 
-Install it, wait for the next minute, and watch `/var/log/clippy-lab/`:
+<details>
+<summary>Show a hint for each job</summary>
+
+1. Either make the file executable (`sudo chmod +x /opt/clippy-jobs/report.sh`) or run it as `bash /opt/clippy-jobs/report.sh`.
+2. Put a line `PATH=/opt/clippy-jobs/bin:/usr/local/bin:/usr/bin:/bin` at the top of the file.
+3. Write `\%T` and `\%F` instead of `%T` and `%F`.
+4. Put a line `CLIPPY_ENV=production` at the top of the file.
+5. Start the command with `cd /opt/clippy-jobs/data &&` and call the script with its full path.
+
+</details>
+
+Install it, then watch the folder fill up (`watch` repeats a command every 5 seconds; `Ctrl+C` stops it):
 
 ```bash
 sudo cp clippy-lab.cron /etc/cron.d/clippy-lab
 watch -n 5 'ls -l --time-style=+%T /var/log/clippy-lab/'
 ```
+
+Within a minute you should see five `.ok` files, and their times change every minute. If one is missing, read its `.log` file (if you added the redirection) or go back to Part 2 for that job.
 
 Rules: all five jobs stay scheduled every minute for this lab, they keep running as the `clippy` user, and at least one captures its output with `2>&1`.
 
@@ -134,13 +225,13 @@ Answer these on paper (they go in your submission), then test your expressions w
 
 ## Part 5 - Prove it
 
-<p align="center"><img src="assets/gifs/verify.gif" width="640" alt="Terminal recording: verify.sh ending with ALL CHECKS PASSED 11 of 11"></p>
+<p align="center"><img src="assets/gifs/verify.gif?v=2335443c" width="640" alt="Terminal recording: verify.sh ending with ALL CHECKS PASSED 11 of 11"></p>
 
 ```bash
 sudo ./verify.sh
 ```
 
-It waits up to two and a half minutes for cron to fire, then checks each job's marker.
+It waits up to two and a half minutes for cron to fire, then checks each job's marker. Each line starts with `PASS` or `FAIL`; `FAIL  job 'greet' ran in the last minute` means that job still fails. Keep going until it ends with **ALL CHECKS PASSED**.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
@@ -153,7 +244,7 @@ It waits up to two and a half minutes for cron to fire, then checks each job's m
 <!-- teardown:start (generated by labs.py, do not edit) -->
 ## Tear down (mandatory)
 
-<p align="center"><img src="assets/gifs/teardown.gif" width="640" alt="Terminal recording: teardown.sh then verify-teardown.sh ending with TEARDOWN VERIFIED 4 of 4"></p>
+<p align="center"><img src="assets/gifs/teardown.gif?v=65ff7450" width="640" alt="Terminal recording: teardown.sh then verify-teardown.sh ending with TEARDOWN VERIFIED 4 of 4"></p>
 
 Resources left behind cost money, keep doors open and pollute the next lab. Removing what you created is part of the job, so it is part of the submission: **you must prove it is gone**.
 
