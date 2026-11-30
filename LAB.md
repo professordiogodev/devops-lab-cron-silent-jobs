@@ -4,15 +4,15 @@
 
 **Briefing - Monday, five bosses, one server**
 
-| Boss | What it was meant to do | What it did |
-|------|-------------------------|-------------|
-| 1 | weekly report for Finance | nothing |
-| 2 | nightly backup | nothing |
-| 3 | log clean-up | nothing |
-| 4 | health ping | nothing |
-| 5 | monthly archive | nothing |
+| Job | What it was meant to do | What it did |
+|-----|-------------------------|-------------|
+| 1 `report.sh` | write the report for Finance | nothing |
+| 2 `backup-db` | back up the database | nothing |
+| 3 the `stamp` line | write a date stamp to a log | nothing |
+| 4 `greet.sh` | check which environment it runs in | nothing |
+| 5 `import.sh` | import the new links from `data.csv` | nothing |
 
-All five jobs are "installed" on the Clippy server. None has produced a single file. Cron did not complain once; it never does. Cron is the oldest scheduler on Linux and the quietest, and each boss on this list beats it for a **different** reason. Your weapon is evidence: find the cause, fix the job, and make every job **report its own failures** so the next silence is loud.
+All five jobs are "installed" on the Clippy server. None has produced a single file. Cron did not complain once; it never does. Cron is the oldest scheduler on Linux and the quietest, and each job on this list fails for a **different** reason. Your weapon is evidence: find the cause, fix the job, and make every job **report its own failures** so the next silence is loud.
 
 > **Your mission**
 > - Find out why each of the five jobs does not run, with evidence
