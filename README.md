@@ -20,21 +20,17 @@
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
+**In short:** five scheduled jobs on a Linux server never ran, and nothing reported an error. You find why each one fails (five different reasons), fix them in one file, and make every job write down its own errors.
+
+| You start with | You finish with |
+|----------------|-----------------|
+| five cron jobs that are installed but have never produced anything | all five running every minute, writing logs you can read, and a green `verify.sh` |
+
 ## 🎬 The situation
 
 <p align="center"><img src="assets/gifs/situation.gif?v=812ada35" width="300" alt="A clock ticking while a scheduled job stays silent"></p>
 
-**Briefing - Monday, five bosses, one server**
-
-| Job | What it was meant to do | What it did |
-|-----|-------------------------|-------------|
-| 1 `report.sh` | write the report for Finance | nothing |
-| 2 `backup-db` | back up the database | nothing |
-| 3 the `stamp` line | write a date stamp to a log | nothing |
-| 4 `greet.sh` | check which environment it runs in | nothing |
-| 5 `import.sh` | import the new links from `data.csv` | nothing |
-
-All five jobs are "installed" on the Clippy server. None has produced a single file. Cron did not complain once; it never does. Cron is the oldest scheduler on Linux and the quietest, and each job on this list fails for a **different** reason. Your weapon is evidence: find the cause, fix the job, and make every job **report its own failures** so the next silence is loud.
+On Monday, five people ask why "their" job did nothing all weekend: the Finance report, the database backup, a date stamp, an environment check and a data import. All five are installed on the Clippy server, and cron never complained once. Each fails for a **different** reason, and you will find each one with evidence.
 
 > [!IMPORTANT]
 > **Your mission**
@@ -82,7 +78,7 @@ cd devops-lab-cron-silent-jobs
 sudo ./setup.sh
 ```
 
-It installs cron and five jobs in `/etc/cron.d/clippy-lab`. A copy is in `clippy-lab.cron` in this repo: **you edit that copy**, then install it with `sudo cp clippy-lab.cron /etc/cron.d/clippy-lab`. When a job succeeds it writes a line to `/var/log/clippy-lab/<name>.ok`.
+It installs cron and five jobs in `/etc/cron.d/clippy-lab`. A copy is in `clippy-lab.cron` in this repo: **you edit that copy** (with `nano clippy-lab.cron`; `Ctrl+O`, `Enter` saves, `Ctrl+X` closes), then install it with `sudo cp clippy-lab.cron /etc/cron.d/clippy-lab`. When a job succeeds it writes a line to `/var/log/clippy-lab/<name>.ok`.
 
 Wait one minute (cron starts jobs at second 0 of every minute), then look in `/var/log/clippy-lab/`.
 
