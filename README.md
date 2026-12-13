@@ -6,6 +6,9 @@
 | **Cost** | free |
 | **You need** | Your Ubuntu environment (WSL with systemd, or an OrbStack machine) with sudo |
 
+> [!TIP]
+> **Read this the day before:** [`before.pdf`](before.pdf) is one page with the problem, the steps, the key ideas and the traps of this lab. It takes five minutes.
+
 ## How this lab works
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
@@ -28,7 +31,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif?v=812ada35" width="300" alt="A clock ticking while a scheduled job stays silent"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=4b7cab25" width="300" alt="A clock ticking while a scheduled job stays silent"></p>
 
 On Monday, five people ask why "their" job did nothing all weekend: the Finance report, the database backup, a date stamp, an environment check and a data import. All five are installed on the Clippy server, and cron never complained once. Each fails for a **different** reason, and you will find each one with evidence.
 
